@@ -204,19 +204,14 @@ static esp_err_t capture_handler(httpd_req_t *req) {
 #if ARDUHAL_LOG_LEVEL >= ARDUHAL_LOG_LEVEL_INFO
   size_t fb_len = 0;
 #endif
-  if (fb->format == PIXFORMAT_JPEG) {
+
+  jpg_chunking_t jchunk = {req, 0};
+  res = frame2jpg_cb(fb, 80, jpg_encode_stream, &jchunk) ? ESP_OK : ESP_FAIL;
+  httpd_resp_send_chunk(req, NULL, 0);
 #if ARDUHAL_LOG_LEVEL >= ARDUHAL_LOG_LEVEL_INFO
-    fb_len = fb->len;
+  fb_len = jchunk.len;
 #endif
-    res = httpd_resp_send(req, (const char *)fb->buf, fb->len);
-  } else {
-    jpg_chunking_t jchunk = {req, 0};
-    res = frame2jpg_cb(fb, 80, jpg_encode_stream, &jchunk) ? ESP_OK : ESP_FAIL;
-    httpd_resp_send_chunk(req, NULL, 0);
-#if ARDUHAL_LOG_LEVEL >= ARDUHAL_LOG_LEVEL_INFO
-    fb_len = jchunk.len;
-#endif
-  }
+
   esp_camera_fb_return(fb);
 #if ARDUHAL_LOG_LEVEL >= ARDUHAL_LOG_LEVEL_INFO
   int64_t fr_end = esp_timer_get_time();
@@ -259,12 +254,7 @@ static esp_err_t stream_handler(httpd_req_t *req) {
     } else {
       _timestamp.tv_sec = fb->timestamp.tv_sec;
       _timestamp.tv_usec = fb->timestamp.tv_usec;
-      if(fb->format == PIXFORMAT_JPEG) {
-        _jpg_buf_len = fb->len;
-        _jpg_buf = fb->buf;
-      }
 
-      // if (fb->format != PIXFORMAT_JPEG) {
       //   bool jpeg_converted = frame2jpg(fb, 100, &_jpg_buf, &_jpg_buf_len);
       //   esp_camera_fb_return(fb);
       //   fb = NULL;
@@ -272,7 +262,6 @@ static esp_err_t stream_handler(httpd_req_t *req) {
       //     log_e("JPEG compression failed");
       //     res = ESP_FAIL;
       //   }
-      // }
 
     }
     if (res == ESP_OK) {
@@ -369,14 +358,6 @@ static esp_err_t cmd_handler(httpd_req_t *req) {
   int res = 0;
 
   if (!strcmp(variable, "framesize")) {
-    if (s->pixformat == PIXFORMAT_JPEG) {
-#if CAMERA_JPEG_DRAM_TEST
-      if (val > FRAMESIZE_QVGA) {
-        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "JPEG DRAM diagnostic is limited to QVGA");
-      }
-#endif
-      res = s->set_framesize(s, (framesize_t)val);
-    }
   } else if (!strcmp(variable, "quality")) {
     res = s->set_quality(s, val);
   } else if (!strcmp(variable, "contrast")) {
@@ -457,34 +438,9 @@ static esp_err_t status_handler(httpd_req_t *req) {
   char *end = json_response + sizeof(json_response);
   *p++ = '{';
 
-  if (s->id.PID == OV5640_PID || s->id.PID == OV3660_PID) {
-    for (int reg = 0x3400; reg < 0x3406; reg += 2) {
-      p += print_reg(p, end, s, reg, 0xFFF);  //12 bit
-    }
-    p += print_reg(p, end, s, 0x3406, 0xFF);
-
-    p += print_reg(p, end, s, 0x3500, 0xFFFF0);  //16 bit
-    p += print_reg(p, end, s, 0x3503, 0xFF);
-    p += print_reg(p, end, s, 0x350a, 0x3FF);   //10 bit
-    p += print_reg(p, end, s, 0x350c, 0xFFFF);  //16 bit
-
-    for (int reg = 0x5480; reg <= 0x5490; reg++) {
-      p += print_reg(p, end, s, reg, 0xFF);
-    }
-
-    for (int reg = 0x5380; reg <= 0x538b; reg++) {
-      p += print_reg(p, end, s, reg, 0xFF);
-    }
-
-    for (int reg = 0x5580; reg < 0x558a; reg++) {
-      p += print_reg(p, end, s, reg, 0xFF);
-    }
-    p += print_reg(p, end, s, 0x558a, 0x1FF);  //9 bit
-  } else if (s->id.PID == OV2640_PID) {
-    p += print_reg(p, end, s, 0xd3, 0xFF);
-    p += print_reg(p, end, s, 0x111, 0xFF);
-    p += print_reg(p, end, s, 0x132, 0xFF);
-  }
+  p += print_reg(p, end, s, 0xd3, 0xFF);
+  p += print_reg(p, end, s, 0x111, 0xFF);
+  p += print_reg(p, end, s, 0x132, 0xFF);
 
   p += snprintf(p, end - p, "\"xclk\":%u,", s->xclk_freq_hz / 1000000);
   p += snprintf(p, end - p, "\"pixformat\":%u,", s->pixformat);
@@ -690,13 +646,7 @@ static esp_err_t index_handler(httpd_req_t *req) {
   httpd_resp_set_hdr(req, "Content-Encoding", "gzip");
   sensor_t *s = esp_camera_sensor_get();
   if (s != NULL) {
-    if (s->id.PID == OV3660_PID) {
-      return httpd_resp_send(req, (const char *)index_ov3660_html_gz, index_ov3660_html_gz_len);
-    } else if (s->id.PID == OV5640_PID) {
-      return httpd_resp_send(req, (const char *)index_ov5640_html_gz, index_ov5640_html_gz_len);
-    } else {
-      return httpd_resp_send(req, (const char *)index_ov2640_html_gz, index_ov2640_html_gz_len);
-    }
+    return httpd_resp_send(req, (const char *)index_html_gz, index_html_gz_len);
   } else {
     log_e("Camera sensor not found");
     return httpd_resp_send_500(req);
