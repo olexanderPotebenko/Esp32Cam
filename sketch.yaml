@@ -12,3 +12,7 @@ profiles:
     port: /dev/ttyUSB0
     port_config:
       baudrate: 115200
+  dev:
+    fqbn: esp32:esp32:esp32cam:DebugLevel=debug
+    platforms:
+      - platform: esp32:esp32

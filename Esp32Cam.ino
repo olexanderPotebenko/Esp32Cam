@@ -56,8 +56,7 @@ void setup() {
   config.pin_reset = RESET_GPIO_NUM;
   config.xclk_freq_hz = 35000000;
   config.frame_size = FRAMESIZE_CIF;
-  // config.pixel_format = PIXFORMAT_JPEG;  // for streaming
-  config.pixel_format = PIXFORMAT_GRAYSCALE;
+  config.pixel_format = PIXFORMAT_GRAYSCALE;  // for streaming
   config.jpeg_quality = 12;  // 0-63: lower values mean higher quality
   config.grab_mode = CAMERA_GRAB_LATEST;
   config.fb_location = CAMERA_FB_IN_PSRAM;
@@ -77,7 +76,7 @@ void setup() {
     }
   } else {
     // Best option for face detection/recognition
-    config.frame_size = FRAMESIZE_QVGA;
+    // config.frame_size = FRAMESIZE_QVGA;
 #if CONFIG_IDF_TARGET_ESP32S3
     config.fb_count = 2;
 #endif

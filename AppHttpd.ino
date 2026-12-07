@@ -1,17 +1,3 @@
-// Copyright 2015-2016 Espressif Systems (Shanghai) PTE LTD
-//
-// Licensed under the Apache License, Version 2.0 (the "License");
-// you may not use this file except in compliance with the License.
-// You may obtain a copy of the License at
-//
-//     http://www.apache.org/licenses/LICENSE-2.0
-//
-// Unless required by applicable law or agreed to in writing, software
-// distributed under the License is distributed on an "AS IS" BASIS,
-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-// See the License for the specific language governing permissions and
-// limitations under the License.
-
 #include "Arduino.h"
 #include "esp32-hal-ledc.h"
 
@@ -40,6 +26,7 @@ bool isStreaming = false;
 typedef struct {
   httpd_req_t *req;
   size_t len;
+  esp_err_t res;
 } jpg_chunking_t;
 
 #define PART_BOUNDARY "123456789000000000000987654321"
@@ -171,10 +158,12 @@ static esp_err_t bmp_handler(httpd_req_t *req) {
 
 static size_t jpg_encode_stream(void *arg, size_t index, const void *data, size_t len) {
   jpg_chunking_t *j = (jpg_chunking_t *)arg;
-  if (!index) {
-    j->len = 0;
+  if(j->res != ESP_OK || len == 0) {
+    return 0;
   }
-  if (httpd_resp_send_chunk(j->req, (const char *)data, len) != ESP_OK) {
+
+  j->res = httpd_resp_send_chunk(j->req, (const char *)data, len);
+  if (j->res != ESP_OK) {
     return 0;
   }
   j->len += len;
@@ -270,28 +259,38 @@ static esp_err_t stream_handler(httpd_req_t *req) {
     } else {
       _timestamp.tv_sec = fb->timestamp.tv_sec;
       _timestamp.tv_usec = fb->timestamp.tv_usec;
-      if (fb->format != PIXFORMAT_JPEG) {
-        bool jpeg_converted = frame2jpg(fb, 80, &_jpg_buf, &_jpg_buf_len);
-        esp_camera_fb_return(fb);
-        fb = NULL;
-        if (!jpeg_converted) {
-          log_e("JPEG compression failed");
-          res = ESP_FAIL;
-        }
-      } else {
+      if(fb->format == PIXFORMAT_JPEG) {
         _jpg_buf_len = fb->len;
         _jpg_buf = fb->buf;
       }
+
+      // if (fb->format != PIXFORMAT_JPEG) {
+      //   bool jpeg_converted = frame2jpg(fb, 100, &_jpg_buf, &_jpg_buf_len);
+      //   esp_camera_fb_return(fb);
+      //   fb = NULL;
+      //   if (!jpeg_converted) {
+      //     log_e("JPEG compression failed");
+      //     res = ESP_FAIL;
+      //   }
+      // }
+
     }
     if (res == ESP_OK) {
       res = httpd_resp_send_chunk(req, _STREAM_BOUNDARY, strlen(_STREAM_BOUNDARY));
     }
     if (res == ESP_OK) {
-      size_t hlen = snprintf((char *)part_buf, 128, _STREAM_PART, _jpg_buf_len, _timestamp.tv_sec, _timestamp.tv_usec);
-      res = httpd_resp_send_chunk(req, (const char *)part_buf, hlen);
+      size_t hlen = snprintf((char *)part_buf, 128, _STREAM_PART, _timestamp.tv_sec, _timestamp.tv_usec);
+      if (hlen < 0 || hlen >= 128) {
+        res = ESP_FAIL;
+      } else {
+        res = httpd_resp_send_chunk(req, (const char *)part_buf, hlen);
+      }
     }
     if (res == ESP_OK) {
-      res = httpd_resp_send_chunk(req, (const char *)_jpg_buf, _jpg_buf_len);
+      jpg_chunking_t jchunk = {req, 0};
+      res = frame2jpg_cb(fb, 80, jpg_encode_stream, &jchunk) ? ESP_OK : ESP_FAIL;
+      // res = httpd_resp_send_chunk(req, (const char *)_jpg_buf, _jpg_buf_len);
+      // res = httpd_resp_send_chunk(req, (const char *)fb->buf, fb->len);
     }
     if (fb) {
       esp_camera_fb_return(fb);
@@ -706,7 +705,9 @@ static esp_err_t index_handler(httpd_req_t *req) {
 
 void startCameraServer() {
   httpd_config_t config = HTTPD_DEFAULT_CONFIG();
+  config.stack_size = 16384;
   config.max_uri_handlers = 16;
+  config.core_id = 1;
 
   httpd_uri_t index_uri = {
     .uri = "/",

@@ -1,5 +1,7 @@
 https://jomjol.github.io/AI-on-the-edge-device-docs/datasheets/Camera.ov2640_ds_1.8_.pdf
 
+# Profiles
+
 ## JPEG diagnosis
 
 `CAMERA_JPEG_DRAM_TEST` in `board_config.h` currently enables QVGA capture
@@ -20,6 +22,12 @@ arduino-cli monitor
 The boot log prints the Arduino-ESP32 and ESP-IDF versions. Keep the same
 camera settings for the version comparison; this is a diagnostic build,
 not a confirmed fix.
+
+## Debug
+arduino-cli compile --profile dev
+arduino-cli upload --profile dev
+
+# Notes
 
 Observed on 4.0.0-RC1:
 
