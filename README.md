@@ -24,8 +24,14 @@ camera settings for the version comparison; this is a diagnostic build,
 not a confirmed fix.
 
 ## Debug
+
 arduino-cli compile --profile dev
 arduino-cli upload --profile dev
+
+# Index Page
+
+Index html page stores in index_html.h file as compressed byte array
+To generate new index_html.h file use `/bin/sh html2progmem.sh` command
 
 # Notes
 

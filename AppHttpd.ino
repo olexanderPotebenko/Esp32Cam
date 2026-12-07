@@ -7,7 +7,7 @@
 #include "img_converters.h"
 #include "sdkconfig.h"
 
-#include "camera_index.h"
+#include "index_html.h"
 #include "board_config.h"
 
 #if defined(ARDUINO_ARCH_ESP32) && defined(CONFIG_ARDUHAL_ESP_LOG)
@@ -646,7 +646,7 @@ static esp_err_t index_handler(httpd_req_t *req) {
   httpd_resp_set_hdr(req, "Content-Encoding", "gzip");
   sensor_t *s = esp_camera_sensor_get();
   if (s != NULL) {
-    return httpd_resp_send(req, (const char *)index_html_gz, index_html_gz_len);
+    return httpd_resp_send(req, (const char *)index_html, index_html_len);
   } else {
     log_e("Camera sensor not found");
     return httpd_resp_send_500(req);
